@@ -1,235 +1,236 @@
-# GAMES-THAMAM361
+<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Platformer 2D Mobile</title>
-
-<meta name="theme-color" content="#020617">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Snake Pro Mobile</title>
 
 <style>
-html,body{
-  margin:0;
-  padding:0;
-  overflow:hidden;
-  background:#020617;
-  font-family:Arial,sans-serif;
-}
-canvas{display:block}
-
-.ui{
-  position:fixed;
-  top:10px;
-  left:10px;
-  color:white;
-  font-weight:bold;
-  z-index:10;
-}
-
-.controls{
-  position:fixed;
-  bottom:15px;
-  left:0;
-  right:0;
+*{margin:0;padding:0;box-sizing:border-box;font-family:Poppins,Arial}
+body{
+  background:linear-gradient(135deg,#020617,#0f172a,#020617);
   display:flex;
-  justify-content:space-between;
-  padding:0 20px;
-}
-
-.btn{
-  width:70px;
-  height:70px;
-  border-radius:50%;
-  background:rgba(255,255,255,.25);
-  color:white;
-  font-size:26px;
-  display:flex;
-  align-items:center;
   justify-content:center;
-  user-select:none;
+  align-items:center;
+  height:100vh;
+  color:#fff;
 }
-.jump{background:#22c55e}
+.game{
+  width:100%;
+  max-width:400px;
+  text-align:center;
+}
+canvas{
+  background:#020617;
+  width:100%;
+  aspect-ratio:1/1;
+  border-radius:14px;
+  box-shadow:0 0 20px #22c55e55;
+}
+h1{margin-bottom:6px}
+.info{font-size:14px;margin:6px 0}
+.menu button{
+  margin:4px;
+  padding:10px 14px;
+  border:none;
+  border-radius:8px;
+  font-weight:600;
+  background:#22c55e;
+}
+.menu button:active{transform:scale(.95)}
+.controls{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:6px;
+  margin-top:8px;
+}
+.controls button{
+  padding:10px;
+  border:none;
+  border-radius:8px;
+  background:#38bdf8;
+  font-size:16px;
+}
 </style>
 </head>
 
 <body>
+<div class="game">
+<h1>🐍 Snake Pro</h1>
 
 <canvas id="game"></canvas>
 
-<div class="ui">
-❤️ <span id="life">3</span> |
-🪙 <span id="coin">0</span> |
-🏁 <span id="level">1</span>
+<div class="info">
+Skor: <span id="score">0</span> |
+High: <span id="high">0</span> |
+Level: <span id="level">1</span>
+</div>
+
+<div class="menu">
+<button onclick="start()">▶ Mulai</button>
+<button onclick="pause()">⏸ Pause</button>
+<button onclick="reset()">🔄 Reset</button>
+<button onclick="changeSkin()">🎨 Skin</button>
 </div>
 
 <div class="controls">
-  <div class="btn" id="left">◀</div>
-  <div class="btn jump" id="jump">⬆</div>
-  <div class="btn" id="right">▶</div>
+<div></div><button onclick="setDir('up')">⬆</button><div></div>
+<button onclick="setDir('left')">⬅</button>
+<button onclick="setDir('down')">⬇</button>
+<button onclick="setDir('right')">➡</button>
+</div>
 </div>
 
 <script>
-/* ===== CANVAS ===== */
-const canvas = document.getElementById("game");
-const ctx = canvas.getContext("2d");
+const c=document.getElementById("game");
+const ctx=c.getContext("2d");
+c.width=c.height=360;
+const size=20;
 
-function resize(){
-  canvas.width = innerWidth;
-  canvas.height = innerHeight;
-}
-resize();
-addEventListener("resize", resize);
-
-/* ===== UI ===== */
-const lifeEl = document.getElementById("life");
-const coinEl = document.getElementById("coin");
-const levelEl = document.getElementById("level");
-
-/* ===== SAVE ===== */
-let save = JSON.parse(localStorage.getItem("save")) || {
-  life:3, coin:0, level:1
-};
-
-/* ===== PLAYER ===== */
-const player = {
-  x:50, y:200, w:40, h:40,
-  vx:0, vy:0,
-  speed:5,
-  jump:-12,
-  onGround:false
-};
-
-const gravity = 0.6;
-
-/* ===== ENEMY ===== */
-const enemy = {
-  x:400, y:200, w:40, h:40, v:2
-};
-
-/* ===== PLATFORM ===== */
-let platforms = [
-  {x:0, y:canvas.height-40, w:canvas.width, h:40},
-  {x:150, y:350, w:120, h:20},
-  {x:350, y:260, w:120, h:20},
-  {x:550, y:180, w:120, h:20}
+let snake,food,dir,score,level,speed,run=false,loop;
+let skins=[
+ {snake:"#22c55e",bg:"#020617"},
+ {snake:"#38bdf8",bg:"#020617"},
+ {snake:"#facc15",bg:"#020617"},
+ {snake:"#fb7185",bg:"#020617"}
 ];
+let skinIndex=0;
 
-/* ===== COIN ===== */
-let coins = [];
-function spawnCoins(){
-  coins=[];
-  for(let i=0;i<3+save.level;i++){
-    coins.push({x:200+i*120, y:200, r:10});
-  }
-}
-spawnCoins();
+// SOUND
+const eatSound=new Audio("https://actions.google.com/sounds/v1/cartoon/pop.ogg");
+const dieSound=new Audio("https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg");
 
-/* ===== INPUT ===== */
-let L=false, R=false, J=false;
+let high=localStorage.getItem("snakeHigh")||0;
+document.getElementById("high").innerText=high;
 
-function bind(btn, down, up){
-  btn.addEventListener("touchstart", e=>{e.preventDefault();down()});
-  btn.addEventListener("touchend", up);
-  btn.addEventListener("mousedown", down);
-  btn.addEventListener("mouseup", up);
+function init(){
+ snake=[{x:180,y:180}];
+ dir="right";
+ score=0;
+ level=1;
+ speed=130;
+ food=spawn();
+ updateInfo();
 }
 
-bind(left, ()=>L=true, ()=>L=false);
-bind(right, ()=>R=true, ()=>R=false);
-bind(jump, ()=>J=true, ()=>J=false);
-
-/* ===== COLLISION ===== */
-function hit(a,b){
-  return a.x<b.x+b.w &&
-         a.x+a.w>b.x &&
-         a.y<b.y+b.h &&
-         a.y+a.h>b.y;
-}
-
-/* ===== GAME LOOP ===== */
-function update(){
-  player.vx=0;
-  if(L) player.vx=-player.speed;
-  if(R) player.vx=player.speed;
-
-  player.vy+=gravity;
-  if(J && player.onGround){
-    player.vy=player.jump;
-    player.onGround=false;
-  }
-
-  player.x+=player.vx;
-  player.y+=player.vy;
-
-  player.onGround=false;
-  platforms.forEach(p=>{
-    if(player.x<p.x+p.w &&
-       player.x+player.w>p.x &&
-       player.y+player.h>p.y &&
-       player.y+player.h<p.y+20){
-      player.y=p.y-player.h;
-      player.vy=0;
-      player.onGround=true;
-    }
-  });
-
-  enemy.x+=enemy.v;
-  if(enemy.x<0||enemy.x+enemy.w>canvas.width) enemy.v*=-1;
-
-  if(hit(player,enemy)){
-    save.life--;
-    player.x=50;player.y=200;
-    if(save.life<=0){
-      save={life:3,coin:0,level:1};
-    }
-  }
-
-  coins = coins.filter(c=>{
-    if(player.x<c.x+10&&player.x+40>c.x&&player.y<c.y+10&&player.y+40>c.y){
-      save.coin++;
-      return false;
-    }
-    return true;
-  });
-
-  if(coins.length===0){
-    save.level++;
-    spawnCoins();
-  }
-
-  localStorage.setItem("save", JSON.stringify(save));
-
-  lifeEl.textContent=save.life;
-  coinEl.textContent=save.coin;
-  levelEl.textContent=save.level;
+function spawn(){
+ return{
+  x:Math.floor(Math.random()*18)*size,
+  y:Math.floor(Math.random()*18)*size
+ };
 }
 
 function draw(){
-  ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle=skins[skinIndex].bg;
+ ctx.fillRect(0,0,c.width,c.height);
 
-  ctx.fillStyle="#22c55e";
-  ctx.fillRect(player.x,player.y,player.w,player.h);
+ ctx.fillStyle="#ef4444";
+ ctx.fillRect(food.x,food.y,size,size);
 
-  ctx.fillStyle="#ef4444";
-  ctx.fillRect(enemy.x,enemy.y,enemy.w,enemy.h);
-
-  ctx.fillStyle="#64748b";
-  platforms.forEach(p=>ctx.fillRect(p.x,p.y,p.w,p.h));
-
-  ctx.fillStyle="#facc15";
-  coins.forEach(c=>{
-    ctx.beginPath();
-    ctx.arc(c.x,c.y,c.r,0,Math.PI*2);
-    ctx.fill();
-  });
+ ctx.fillStyle=skins[skinIndex].snake;
+ snake.forEach(s=>ctx.fillRect(s.x,s.y,size,size));
 }
 
-(function loop(){
-  update();
-  draw();
-  requestAnimationFrame(loop);
-})();
-</script>
+function move(){
+ if(!run)return;
+ let h={...snake[0]};
+ if(dir=="up")h.y-=size;
+ if(dir=="down")h.y+=size;
+ if(dir=="left")h.x-=size;
+ if(dir=="right")h.x+=size;
 
+ if(h.x<0||h.y<0||h.x>=c.width||h.y>=c.height) return over();
+
+ for(let s of snake) if(h.x==s.x&&h.y==s.y) return over();
+
+ snake.unshift(h);
+
+ if(h.x==food.x&&h.y==food.y){
+  score++;
+  eatSound.play();
+  food=spawn();
+
+  if(score%5==0){
+   level++;
+   speed=Math.max(60,speed-10);
+   restartLoop();
+  }
+ }else snake.pop();
+
+ updateInfo();
+ draw();
+}
+
+function updateInfo(){
+ document.getElementById("score").innerText=score;
+ document.getElementById("level").innerText=level;
+ if(score>high){
+  high=score;
+  localStorage.setItem("snakeHigh",high);
+  document.getElementById("high").innerText=high;
+ }
+}
+
+function setDir(d){
+ if(d=="up"&&dir!="down")dir=d;
+ if(d=="down"&&dir!="up")dir=d;
+ if(d=="left"&&dir!="right")dir=d;
+ if(d=="right"&&dir!="left")dir=d;
+}
+
+function start(){
+ if(run)return;
+ run=true;
+ loop=setInterval(move,speed);
+}
+
+function pause(){
+ run=false;
+ clearInterval(loop);
+}
+
+function reset(){
+ pause();
+ init();
+ draw();
+}
+
+function restartLoop(){
+ clearInterval(loop);
+ loop=setInterval(move,speed);
+}
+
+function over(){
+ dieSound.play();
+ pause();
+ alert("GAME OVER\nSkor: "+score);
+}
+
+function changeSkin(){
+ skinIndex=(skinIndex+1)%skins.length;
+ draw();
+}
+
+// SWIPE CONTROL
+let sx,sy;
+c.addEventListener("touchstart",e=>{
+ sx=e.touches[0].clientX;
+ sy=e.touches[0].clientY;
+});
+c.addEventListener("touchend",e=>{
+ let dx=e.changedTouches[0].clientX-sx;
+ let dy=e.changedTouches[0].clientY-sy;
+ if(Math.abs(dx)>Math.abs(dy)){
+  if(dx>30)setDir("right");
+  if(dx<-30)setDir("left");
+ }else{
+  if(dy>30)setDir("down");
+  if(dy<-30)setDir("up");
+ }
+});
+
+init();
+draw();
+</script>
 </body>
 </html>
